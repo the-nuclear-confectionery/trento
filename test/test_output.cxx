@@ -7,6 +7,8 @@
 #include "catch.hpp"
 #include "util.h"
 
+#include <cstdint>
+
 #include <boost/filesystem.hpp>
 #include <boost/filesystem/fstream.hpp>
 
@@ -191,10 +193,12 @@ TEST_CASE( "output" ) {
 
     // configure for writing a random hdf5 file
     temporary_path temp{".hdf5"};
+    const std::int64_t seed = 9007199254740993LL;
 
     auto output_var_map = make_var_map({
       {"quiet", true},
       {"number-events", nev},
+      {"random-seed", seed},
       {"output", temp.path}
     });
     Output output{output_var_map};
@@ -227,6 +231,10 @@ TEST_CASE( "output" ) {
       CHECK( grid_correct );
 
       // verify attributes
+      long long seed_check;
+      dataset.openAttribute("random-seed").read(H5::PredType::NATIVE_LLONG, &seed_check);
+      CHECK( seed_check == seed );
+
       double double_check;
       int int_check;
 
@@ -246,7 +254,7 @@ TEST_CASE( "output" ) {
       }
 
 #if H5_VERSION_GE(1, 8, 14)  // causes memory leak on earlier versions
-      CHECK( dataset.getNumAttrs() == 7 );
+      CHECK( dataset.getNumAttrs() == 8 );
 #endif
     }
 

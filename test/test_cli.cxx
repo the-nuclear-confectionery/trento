@@ -98,6 +98,7 @@ TEST_CASE( "text output on the command line" ) {
     INFO( name );
     auto text = slurp(temp.path / "events" / name);
     CHECK( text.substr(0, 9) == "# event " + std::string{name}.substr(0, 1) );
+    CHECK( text.find("# random-seed = 4\n") != std::string::npos );
   }
 
   auto h = run(temp.path, "Au Au 1 --random-seed 4 --output plain --no-header -q");
@@ -105,6 +106,23 @@ TEST_CASE( "text output on the command line" ) {
   auto text = slurp(temp.path / "plain" / "0.dat");
   REQUIRE( !text.empty() );
   CHECK( text[0] != '#' );
+}
+
+TEST_CASE( "the automatic seed in the text header replays the run" ) {
+  temporary_path temp{};
+  auto first = run(temp.path, "Au Au 2 --output events");
+  REQUIRE( first.status == 0 );
+  const auto text = slurp(temp.path / "events" / "0.dat");
+  const std::string key = "# random-seed = ";
+  const auto pos = text.find(key);
+  REQUIRE( pos != std::string::npos );
+  const auto seed = std::stoll(text.substr(pos + key.size()));
+  REQUIRE( seed > 0 );
+
+  auto replay = run(temp.path, "Au Au 2 --random-seed " + std::to_string(seed));
+  REQUIRE( replay.status == 0 );
+  REQUIRE( event_lines(first.out).size() == 2 );
+  CHECK( event_lines(first.out) == event_lines(replay.out) );
 }
 
 TEST_CASE( "sparse output on the command line" ) {

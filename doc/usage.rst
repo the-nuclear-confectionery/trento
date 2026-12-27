@@ -110,6 +110,7 @@ In text mode, each event is written to a separate text file as a standard block-
    # e3    = 0.08961920965
    # e4    = 0.1101683349
    # e5    = 0.1727159106
+   # random-seed = 12345
 
 The header may be disabled with the ``--no-header`` option.
 
@@ -279,7 +280,9 @@ These options control the physical behavior of the model.
    To run at fixed impact parameter, give the same value for both the min and the max.
 
 ``--random-seed POSITIVE_INT``
-   Primarily for testing and debugging.
+   Set the random seed for the run. If omitted, a positive seed is chosen automatically.
+   The standard text header and each HDF5 dataset record the run's ``random-seed``.
+   To replay the run, pass this value with the same settings, starting at event zero.
 
 Grid options
 ------------
