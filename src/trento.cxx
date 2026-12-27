@@ -2,7 +2,9 @@
 // Copyright 2015 Jonah E. Bernhard, J. Scott Moreland
 // MIT License
 
+#include <cstdint>
 #include <iostream>
+#include <random>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -13,6 +15,7 @@
 
 #include "collider.h"
 #include "fwd_decl.h"
+#include "random.h"
 
 // CMake sets this definition.
 // Fall back to a sane default.
@@ -314,6 +317,11 @@ int main(int argc, char* argv[]) {
           var_map.at("b-min").value()=0.;
           var_map.at("b-max").value()=-1.;
       }
+
+    // Resolve auto once so Collider and the file writers use the same run seed.
+    if (var_map["random-seed"].as<int64_t>() <= 0)
+      var_map.at("random-seed").value() =
+          std::uniform_int_distribution<int64_t>{1}(trento::random::engine);
 
     // Save all the final values into var_map.
     // Exceptions may occur here.

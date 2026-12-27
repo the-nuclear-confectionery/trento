@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <iomanip>
 #include <iostream>
 #include <string>
@@ -51,7 +52,8 @@ void write_stream(std::ostream& os, int width, int num, double impact_param,
 }
 
 void write_text_file(const fs::path& output_dir, int width, int num,
-    double impact_param, int ncoll, const Event& event, bool header) {
+    double impact_param, int ncoll, const Event& event, bool header,
+    std::int64_t seed) {
   // Open a numbered file in the output directory.
   // Pad the filename with zeros.
   std::ostringstream padded_fname{};
@@ -72,6 +74,8 @@ void write_text_file(const fs::path& output_dir, int width, int num,
 
     for (const auto& ecc : event.eccentricity())
       ofs << "# e" << ecc.first << "    = " << ecc.second << '\n';
+
+    if (seed > 0) ofs << "# random-seed = " << seed << '\n';
   }
 
   // Write IC profile as a block grid.  Use C++ default float format (not
@@ -151,7 +155,7 @@ void write_sparse_file(const fs::path& output_dir, int width, int num,
 class HDF5Writer {
  public:
   /// Prepare an HDF5 file for writing.
-  HDF5Writer(const fs::path& filename);
+  HDF5Writer(const fs::path& filename, std::int64_t seed);
 
   /// Write an event.
   void operator()(int num, double impact_param,
@@ -160,6 +164,7 @@ class HDF5Writer {
  private:
   /// Internal storage of the file object.
   H5::H5File file_;
+  std::int64_t seed_;
 };
 
 // Add a simple scalar attribute to an HDF5 dataset.
@@ -171,8 +176,8 @@ void hdf5_add_scalar_attr(
   attr.write(datatype, &value);
 }
 
-HDF5Writer::HDF5Writer(const fs::path& filename)
-    : file_(filename.string(), H5F_ACC_TRUNC)
+HDF5Writer::HDF5Writer(const fs::path& filename, std::int64_t seed)
+    : file_(filename.string(), H5F_ACC_TRUNC), seed_(seed)
 {}
 
 void HDF5Writer::operator()(int num, double impact_param,
@@ -206,6 +211,7 @@ void HDF5Writer::operator()(int num, double impact_param,
   dataset.write(grid.data(), datatype);
 
   // Write event attributes.
+  if (seed_ > 0) hdf5_add_scalar_attr(dataset, "random-seed", seed_);
   hdf5_add_scalar_attr(dataset, "b", impact_param);
   hdf5_add_scalar_attr(dataset, "npart", event.npart());
 
@@ -239,6 +245,8 @@ Output::Output(const VarMap& var_map) {
 
   // Possibly write to text or HDF5 files.
   if (var_map.count("output")) {
+    const auto seed = var_map.count("random-seed")
+        ? var_map["random-seed"].as<std::int64_t>() : 0;
 
     std::string temp_path;
     if (var_map["output-format"].as<bool>() && !boost::algorithm::contains(var_map["output"].as<fs::path>().string(), ".h"))
@@ -252,7 +260,7 @@ Output::Output(const VarMap& var_map) {
       if (fs::exists(output_path_hdf5) && !fs::is_empty(output_path_hdf5))
         throw std::runtime_error{"file '" + output_path_hdf5.string() +
                                  "' exists, will not overwrite"};
-      writers_.emplace_back(HDF5Writer{output_path_hdf5});
+      writers_.emplace_back(HDF5Writer{output_path_hdf5, seed});
 #else
       throw std::runtime_error{"HDF5 output was not compiled"};
 #endif  // TRENTO_HDF5
@@ -278,11 +286,11 @@ Output::Output(const VarMap& var_map) {
       if (!var_map["sparse-output"].as<bool>())
       {
           writers_.emplace_back(
-            [output_path_text, width, header](int num, double impact_param,
+            [output_path_text, width, header, seed](int num, double impact_param,
               int ncoll, const Event& event) 
           {
           write_text_file(output_path_text, width, num,
-              impact_param, ncoll, event, header);
+              impact_param, ncoll, event, header, seed);
           });
       }
       else
